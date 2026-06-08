@@ -46,7 +46,9 @@ else), so it does not re-implement any game logic and adds no runtime cost.
 ## Compatibility
 
 - Vintage Story **1.22.2** (built against .NET 10, matching the game).
-- Server-side only. On a multiplayer server, only the server needs the mod.
+- Works in **singleplayer** and on **dedicated servers**. It loads on the "server" side —
+  which a singleplayer world also runs internally — so single-player worlds are fully
+  supported. On a multiplayer server, only the server needs the mod (clients don't).
 - On startup the mod logs `[FixFirepitHeating] OK` if the patch applied, or a clear
   `FAILED` message if a future game update changes the method (in which case heating is
   left untouched rather than broken).
