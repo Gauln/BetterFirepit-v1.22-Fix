@@ -1,0 +1,9 @@
+{
+  "type": "code",
+  "modid": "betterfirepitv122fix",
+  "name": "Better Firepit v1.22 Fix",
+  "description": "A temporary, server-side fix for the firepit heating problem in Vintage Story 1.22.x, where items heat slower the larger the stack is. It is a stand-in fix for the 'Better Firepit' mod by Jameh until its author updates the original.",
+  "authors": [ "Gauln" ],
+  "version": "1.0.0",
+  "side": "Server"
+}
