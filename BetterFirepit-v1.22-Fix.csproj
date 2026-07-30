@@ -5,15 +5,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>FixFirepitHeating</AssemblyName>
-    <RootNamespace>FixFirepitHeating</RootNamespace>
+    <AssemblyName>BetterFirepit-v1.22-Fix</AssemblyName>
+    <RootNamespace>BetterFirepitFix</RootNamespace>
     <!--
       Set VintageStoryDir to your game installation folder, e.g.:
         Windows (Steam):  C:\Program Files (x86)\Steam\steamapps\common\Vintagestory
         Windows (manual): C:\Games\Vintagestory
       You can also set it as an environment variable to avoid editing this file.
     -->
-    <VintageStoryDir Condition="'$(VintageStoryDir)' == ''">J:\Torr\Games\VintageStory</VintageStoryDir>
+    <VintageStoryDir Condition="'$(VintageStoryDir)' == ''">J:\Games\Vintagestory</VintageStoryDir>
     <ModOutputDir>$(MSBuildProjectDirectory)\bin\mod</ModOutputDir>
   </PropertyGroup>
 

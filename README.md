@@ -24,7 +24,7 @@ temperatures are otherwise unchanged.
 - ✅ Works with **any** item that can be heated in a firepit (ore, clay, food, ingots, modded items).
 - ✅ Independent of stack size — compatible with mods that raise max stack size (128, etc.).
 - ✅ No per-tick overhead: the fix is a one-time IL edit applied at load.
-- ✅ No config, no assets — just install and play.
+- ✅ Optional `HeatSpeedMultiplier` config so items chase the firepit temperature faster.
 
 ## How it works (technical)
 
@@ -49,7 +49,7 @@ else), so it does not re-implement any game logic and adds no runtime cost.
 - Works in **singleplayer** and on **dedicated servers**. It loads on the "server" side —
   which a singleplayer world also runs internally — so single-player worlds are fully
   supported. On a multiplayer server, only the server needs the mod (clients don't).
-- On startup the mod logs `[FixFirepitHeating] OK` if the patch applied, or a clear
+- On startup the mod logs `[BetterFirepit122Fix] OK` if the patch applied, or a clear
   `FAILED` message if a future game update changes the method (in which case heating is
   left untouched rather than broken).
 
@@ -58,9 +58,9 @@ else), so it does not re-implement any game logic and adds no runtime cost.
 Requires the .NET SDK and a Vintage Story installation.
 
 ```sh
-# Set VintageStoryDir in FixFirepitHeating.csproj to your install path, then:
+# Set VintageStoryDir in BetterFirepit-v1.22-Fix.csproj to your install path, then:
 dotnet build -c Release
-# Output: bin/FixFirepitHeating.zip  (ready to drop into the Mods folder)
+# Output: bin/BetterFirepit-v1.22-Fix.zip  (ready to drop into the Mods folder)
 ```
 
 ## Credits
