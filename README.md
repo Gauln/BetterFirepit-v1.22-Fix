@@ -23,8 +23,46 @@ temperatures are otherwise unchanged.
 
 - ✅ Works with **any** item that can be heated in a firepit (ore, clay, food, ingots, modded items).
 - ✅ Independent of stack size — compatible with mods that raise max stack size (128, etc.).
-- ✅ No per-tick overhead: the fix is a one-time IL edit applied at load.
-- ✅ Optional `HeatSpeedMultiplier` config so items chase the firepit temperature faster.
+- ✅ No per-tick overhead: the fix is a surgical Harmony patch applied at load.
+- ✅ Optional `HeatSpeedMultiplier` and `CookingSpeedMultiplier` settings.
+- ✅ Optional `SmeltFullStack` setting to cook/smelt the entire input stack in a single cycle (disabled by default).
+
+## Configuration (`ModConfig/BetterFirepitFix.json`)
+
+Created automatically on first run.
+
+```json
+{
+  "RemoveStackSizePenalty": true,
+  "HeatSpeedMultiplier": 2.0,
+  "CookingSpeedMultiplier": 2.0,
+  "SmeltFullStack": false,
+  "DiagnosticLogging": false
+}
+```
+
+- **`RemoveStackSizePenalty`** (default `true`): Removes the 1.22.x stack-size averaging, so a full stack heats up as fast as a single item.
+- **`HeatSpeedMultiplier`** (default `2.0`): Speed multiplier for items reaching firepit temperature.
+- **`CookingSpeedMultiplier`** (default `2.0`): Speed multiplier for cooking/smelting duration once at temperature (scales dialog progress arrow).
+- **`SmeltFullStack`** (default `false`): When `true`, cooks/smelts the entire stack in the input slot (or as many as fit into the output slot) in a single cycle, instead of converting items one by one (e.g. 1 rhizome or 1 meat per 30s).
+
+## 📜 Version History / Changelog
+
+### **v1.4.0**
+- **Full Stack Smelting/Cooking:** Added optional `SmeltFullStack` config setting (disabled by default). When enabled, cooks or smelts the entire input stack (or up to output slot capacity) in a single cooking cycle, instead of converting items one by one (e.g. 64 rhizomes/meat cook all at once).
+- **Perish & Freshness Preservation:** Accurately transfers and preserves food freshness and spoilage state (perish timers) when batch converting stacks.
+- **Recipe Ratio Support:** Supports multi-item input recipes (e.g. 2 items -> 1 output) correctly.
+- **Zero Overhead:** When disabled (default), the patch is completely bypassed at launch (`Prepare` returns false).
+
+### **v1.3.0**
+- **Speed Multipliers:** Added configurable `HeatSpeedMultiplier` (faster heating) and `CookingSpeedMultiplier` (faster cooking once hot).
+- **GUI Progress Sync:** Added client-side sync so the dialog's green progress arrow fills smoothly and accurately with accelerated cooking.
+- **Universal Mode:** Mod runs server simulation on server and GUI scaling on client for seamless multiplayer support.
+- **Config Support:** Added auto-generated config file at `ModConfig/BetterFirepitFix.json`.
+- **Diagnostic Logging:** Added optional `DiagnosticLogging` setting to monitor temperature and burn ticks.
+
+### **v1.0.0**
+- **Initial Release:** Removed the Vintage Story 1.22.x stack-size heating penalty, restoring fast stack heating like in pre-1.22 versions.
 
 ## How it works (technical)
 
