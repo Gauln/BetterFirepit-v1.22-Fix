@@ -49,9 +49,9 @@
     <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFolder="$(ModOutputDir)" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\modinfo.json" DestinationFolder="$(ModOutputDir)" />
     <ZipDirectory SourceDirectory="$(ModOutputDir)"
-                  DestinationFile="$(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.2.zip"
+                  DestinationFile="$(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.3.zip"
                   Overwrite="true" />
-    <Message Text="Mod packaged: $(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.2.zip" Importance="high" />
+    <Message Text="Mod packaged: $(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.3.zip" Importance="high" />
   </Target>
 
 </Project>

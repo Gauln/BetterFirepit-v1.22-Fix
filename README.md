@@ -58,6 +58,9 @@ Created automatically on first run. Changes made via **ConfigLib** or directly i
 
 ## 📜 Version History / Changelog
 
+### **v1.4.3**
+- **XSkills & Multi-Mod Compatibility:** Shifted full-stack smelting logic from a low-level `CollectibleObject.DoSmelt` prefix to `BlockEntityFirepit.smeltItems`. This resolves the `NullReferenceException` in `XSkills` and ensures players receive full Cooking and Survival XP for every single cooked/smelted item in the batch.
+
 ### **v1.4.2**
 - **Client-Server ConfigLib Network Sync:** ConfigLib GUI changes made on the client are now automatically transmitted across a dedicated network channel to the server in real-time.
 - **Residual Heat GUI Sync Fix:** Fixed vanilla bug where cooking items using residual heat in an unlit/cold firepit without fuel failed to animate the green progress arrow.

@@ -4,6 +4,6 @@
   "name": "Better Firepit v1.22 Fix",
   "description": "A fix for the firepit heating problem in Vintage Story 1.22.x, where items heat slower the larger the stack is. It is a stand-in fix for the 'Better Firepit' mod by Jameh until its author updates the original. Also adds optional, configurable multipliers (heat-speed, cooking-speed) and optional full-stack smelting. Universal: the heating/cooking simulation runs on the server, while the GUI progress-arrow scaling runs on the client so it stays correct on a dedicated server too.",
   "authors": [ "Gauln" ],
-  "version": "1.4.2",
+  "version": "1.4.3",
   "side": "Universal"
 }

@@ -11,7 +11,7 @@ using Vintagestory.API.Config;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
 
-[assembly: ModInfo("Better Firepit v1.22 Fix", "betterfirepitv122fix", Version = "1.4.2")]
+[assembly: ModInfo("Better Firepit v1.22 Fix", "betterfirepitv122fix", Version = "1.4.3")]
 
 namespace BetterFirepitFix
 {
@@ -91,8 +91,8 @@ namespace BetterFirepitFix
             // SERVER-only simulation patches
             if (api.Side == EnumAppSide.Server)
             {
-                PatchClassOnce(typeof(Patch_CollectibleObject_DoSmelt),
-                    AccessTools.Method(typeof(CollectibleObject), "DoSmelt"));
+                PatchClassOnce(typeof(Patch_BlockEntityFirepit_smeltItems),
+                    AccessTools.Method(firepit, "smeltItems"));
                 PatchClassOnce(typeof(Patch_BlockEntityFirepit_heatInput),
                     AccessTools.Method(firepit, "heatInput"));
                 PatchClassOnce(typeof(Patch_BlockEntityFirepit_maxCookingTime),
@@ -164,7 +164,7 @@ namespace BetterFirepitFix
                 RemoveStackSizePenalty = Patch_BlockEntityFirepit_heatInput.RemoveStackSizePenalty,
                 HeatSpeedMultiplier = Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier,
                 CookingSpeedMultiplier = Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier,
-                SmeltFullStack = Patch_CollectibleObject_DoSmelt.SmeltFullStack,
+                SmeltFullStack = Patch_BlockEntityFirepit_smeltItems.SmeltFullStack,
                 DiagnosticLogging = Patch_Diag_OnBurnTick.Enabled
             };
         }
@@ -183,7 +183,7 @@ namespace BetterFirepitFix
                         ReloadConfig();
                         serverChannel?.BroadcastPacket(GetCurrentConfig());
                         return TextCommandResult.Success(
-                            $"[BetterFirepitFix] Config reloaded: SmeltFullStack={Patch_CollectibleObject_DoSmelt.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x");
+                            $"[BetterFirepitFix] Config reloaded: SmeltFullStack={Patch_BlockEntityFirepit_smeltItems.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x");
                     })
                 .EndSubCommand()
                 .BeginSubCommand("fullstack")
@@ -194,21 +194,21 @@ namespace BetterFirepitFix
                         string mode = ((string)args[0])?.ToLowerInvariant() ?? "";
                         if (mode == "on" || mode == "true" || mode == "1")
                         {
-                            Patch_CollectibleObject_DoSmelt.SmeltFullStack = true;
+                            Patch_BlockEntityFirepit_smeltItems.SmeltFullStack = true;
                         }
                         else if (mode == "off" || mode == "false" || mode == "0")
                         {
-                            Patch_CollectibleObject_DoSmelt.SmeltFullStack = false;
+                            Patch_BlockEntityFirepit_smeltItems.SmeltFullStack = false;
                         }
                         else
                         {
-                            Patch_CollectibleObject_DoSmelt.SmeltFullStack = !Patch_CollectibleObject_DoSmelt.SmeltFullStack;
+                            Patch_BlockEntityFirepit_smeltItems.SmeltFullStack = !Patch_BlockEntityFirepit_smeltItems.SmeltFullStack;
                         }
 
                         var cfg = GetCurrentConfig();
                         sapi.StoreModConfig(cfg, ConfigFile);
                         serverChannel?.BroadcastPacket(cfg);
-                        return TextCommandResult.Success($"[BetterFirepitFix] SmeltFullStack is now: {Patch_CollectibleObject_DoSmelt.SmeltFullStack}");
+                        return TextCommandResult.Success($"[BetterFirepitFix] SmeltFullStack is now: {Patch_BlockEntityFirepit_smeltItems.SmeltFullStack}");
                     })
                 .EndSubCommand()
                 .BeginSubCommand("heatspeed")
@@ -245,10 +245,10 @@ namespace BetterFirepitFix
                 .BeginSubCommand("status")
                     .WithDescription("Display current firepit settings")
                     .HandleWith(args => TextCommandResult.Success(
-                        $"[BetterFirepitFix] Settings: SmeltFullStack={Patch_CollectibleObject_DoSmelt.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x, RemoveStackSizePenalty={Patch_BlockEntityFirepit_heatInput.RemoveStackSizePenalty}"))
+                        $"[BetterFirepitFix] Settings: SmeltFullStack={Patch_BlockEntityFirepit_smeltItems.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x, RemoveStackSizePenalty={Patch_BlockEntityFirepit_heatInput.RemoveStackSizePenalty}"))
                 .EndSubCommand()
                 .HandleWith(args => TextCommandResult.Success(
-                    $"[BetterFirepitFix] Settings: SmeltFullStack={Patch_CollectibleObject_DoSmelt.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x. Commands: /bff fullstack on|off, /bff heatspeed <num>, /bff cookspeed <num>, /bff reload."));
+                    $"[BetterFirepitFix] Settings: SmeltFullStack={Patch_BlockEntityFirepit_smeltItems.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x. Commands: /bff fullstack on|off, /bff heatspeed <num>, /bff cookspeed <num>, /bff reload."));
         }
 
         private void SetupConfigAutoReload(ICoreAPI api)
@@ -326,7 +326,7 @@ namespace BetterFirepitFix
             Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier = config.HeatSpeedMultiplier;
             Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier = config.CookingSpeedMultiplier;
             Patch_BlockEntityFirepit_SetDialogValues.CookingSpeedMultiplier = config.CookingSpeedMultiplier;
-            Patch_CollectibleObject_DoSmelt.SmeltFullStack = config.SmeltFullStack;
+            Patch_BlockEntityFirepit_smeltItems.SmeltFullStack = config.SmeltFullStack;
             Patch_Diag_OnBurnTick.Enabled = config.DiagnosticLogging;
             Patch_Diag_OnBurnTick.Logger = Mod.Logger;
         }
@@ -348,6 +348,50 @@ namespace BetterFirepitFix
             }
             harmony?.UnpatchAll(HarmonyId);
             base.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// When SmeltFullStack is true, repeatedly invokes DoSmelt in smeltItems() until the input
+    /// stack is converted or the output slot cannot hold more.
+    /// This preserves 100% compatibility with XSkills and all other mods that patch DoSmelt
+    /// (allowing XSkills to award full cooking XP for each batch without NullReferenceExceptions).
+    /// </summary>
+    [HarmonyPatch(typeof(BlockEntityFirepit), "smeltItems")]
+    internal static class Patch_BlockEntityFirepit_smeltItems
+    {
+        public static bool SmeltFullStack = false;
+
+        [HarmonyPrefix]
+        static bool Prefix(BlockEntityFirepit __instance)
+        {
+            if (!SmeltFullStack) return true; // Vanilla single-item behavior
+
+            if (__instance.inputStack == null) return false;
+
+            int safetyLimit = 256;
+            while (__instance.canSmeltInput() && __instance.inputStack != null && safetyLimit-- > 0)
+            {
+                int prevCount = __instance.inputStack.StackSize;
+
+                __instance.inputStack.Collectible.DoSmelt(
+                    ((BlockEntity)__instance).Api.World,
+                    (ISlotProvider)(object)__instance.Inventory,
+                    __instance.inputSlot,
+                    __instance.outputSlot);
+
+                // If DoSmelt didn't consume any input (output full or stopped), finish loop
+                if (__instance.inputStack == null || __instance.inputStack.StackSize >= prevCount)
+                {
+                    break;
+                }
+            }
+
+            __instance.inputStackCookingTime = 0f;
+            __instance.MarkDirty(true);
+            __instance.inputSlot.MarkDirty();
+
+            return false;
         }
     }
 
@@ -407,7 +451,7 @@ namespace BetterFirepitFix
     }
 
     /// <summary>
-    /// TEMPORARY diagnostic logger.
+    /// Diagnostic logger (only logs when DiagnosticLogging = true).
     /// </summary>
     [HarmonyPatch(typeof(BlockEntityFirepit), "OnBurnTick")]
     internal static class Patch_Diag_OnBurnTick
@@ -535,96 +579,5 @@ namespace BetterFirepitFix
             ci.opcode == OpCodes.Stloc_3 ||
             ci.opcode == OpCodes.Stloc_S ||
             ci.opcode == OpCodes.Stloc;
-    }
-
-    /// <summary>
-    /// When SmeltFullStack is true, cooks or smelts the entire input stack (or as many
-    /// batches as fit in the output slot) in a single cooking cycle instead of converting
-    /// items one by one.
-    /// </summary>
-    [HarmonyPatch(typeof(CollectibleObject), "DoSmelt")]
-    internal static class Patch_CollectibleObject_DoSmelt
-    {
-        public static bool SmeltFullStack = false;
-
-        [HarmonyPrefix]
-        static bool Prefix(
-            CollectibleObject __instance,
-            IWorldAccessor world,
-            ISlotProvider cookingSlotsProvider,
-            ItemSlot inputSlot,
-            ItemSlot outputSlot)
-        {
-            if (!SmeltFullStack) return true; // Vanilla single-item behavior when disabled
-            if (inputSlot?.Itemstack == null) return false;
-            if (!__instance.CanSmelt(world, cookingSlotsProvider, inputSlot.Itemstack, outputSlot?.Itemstack))
-            {
-                return false;
-            }
-
-            CombustibleProperties? combustibleProperties = inputSlot.Itemstack.Collectible.GetCombustibleProperties(world, inputSlot.Itemstack, null);
-            if (combustibleProperties?.SmeltedStack?.ResolvedItemstack == null || combustibleProperties.SmeltedRatio <= 0)
-            {
-                return true;
-            }
-
-            ItemStack itemStack = combustibleProperties.SmeltedStack.ResolvedItemstack.Clone();
-            TransitionState? transitionState = __instance.UpdateAndGetTransitionState(world, new DummySlot(inputSlot.Itemstack), EnumTransitionType.Perish);
-            if (transitionState != null)
-            {
-                TransitionState? transitionState2 = itemStack.Collectible.UpdateAndGetTransitionState(world, new DummySlot(itemStack), EnumTransitionType.Perish);
-                if (transitionState2 != null)
-                {
-                    float val = transitionState.TransitionedHours / (transitionState.TransitionHours + transitionState.FreshHours) * 0.8f * (transitionState2.TransitionHours + transitionState2.FreshHours) - 1f;
-                    itemStack.Collectible.SetTransitionState(itemStack, EnumTransitionType.Perish, Math.Max(0f, val));
-                }
-            }
-
-            int maxBatchesByInput = inputSlot.Itemstack.StackSize / combustibleProperties.SmeltedRatio;
-            int batchYield = Math.Max(1, itemStack.StackSize);
-            int maxBatchesByOutput;
-
-            if (outputSlot?.Itemstack == null)
-            {
-                maxBatchesByOutput = itemStack.Collectible.MaxStackSize / batchYield;
-            }
-            else
-            {
-                int mergable = outputSlot.Itemstack.Collectible.GetMergableQuantity(outputSlot.Itemstack, itemStack, EnumMergePriority.ConfirmedMerge);
-                maxBatchesByOutput = mergable / batchYield;
-            }
-
-            int num = Math.Max(1, Math.Min(maxBatchesByInput, maxBatchesByOutput));
-
-            if (outputSlot != null)
-            {
-                if (outputSlot.Itemstack == null)
-                {
-                    outputSlot.Itemstack = itemStack;
-                    outputSlot.Itemstack.StackSize = num * batchYield;
-                }
-                else
-                {
-                    itemStack.StackSize = num * batchYield;
-                    ItemStackMergeOperation op = new ItemStackMergeOperation(world, EnumMouseButton.Left, 0, EnumMergePriority.ConfirmedMerge, num * batchYield)
-                    {
-                        SourceSlot = new DummySlot(itemStack),
-                        SinkSlot = new DummySlot(outputSlot.Itemstack)
-                    };
-                    outputSlot.Itemstack.Collectible.TryMergeStacks(op);
-                    outputSlot.Itemstack = op.SinkSlot.Itemstack;
-                }
-                outputSlot.MarkDirty();
-            }
-
-            inputSlot.Itemstack.StackSize -= num * combustibleProperties.SmeltedRatio;
-            if (inputSlot.Itemstack.StackSize <= 0)
-            {
-                inputSlot.Itemstack = null;
-            }
-            inputSlot.MarkDirty();
-
-            return false;
-        }
     }
 }
