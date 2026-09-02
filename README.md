@@ -50,10 +50,18 @@ Created automatically on first run. Changes made via **ConfigLib** or directly i
 
 ## In-Game Chat Commands
 
+- **`/bff fullstack [on|off]`**: Toggles or sets full-stack smelting on the fly and broadcasts across multiplayer.
+- **`/bff heatspeed <multiplier>`**: Changes the heat-speed multiplier in real-time.
+- **`/bff cookspeed <multiplier>`**: Changes the cooking duration multiplier in real-time.
 - **`/bff reload`** (or `/betterfirepit reload`): Instantly reloads `BetterFirepitFix.json` from disk.
 - **`/bff status`** (or `/bff`): Displays current multipliers and active features.
 
 ## 📜 Version History / Changelog
+
+### **v1.4.2**
+- **Client-Server ConfigLib Network Sync:** ConfigLib GUI changes made on the client are now automatically transmitted across a dedicated network channel to the server in real-time.
+- **Residual Heat GUI Sync Fix:** Fixed vanilla bug where cooking items using residual heat in an unlit/cold firepit without fuel failed to animate the green progress arrow.
+- **Interactive Chat Commands:** Added `/bff fullstack on|off`, `/bff heatspeed <num>`, and `/bff cookspeed <num>`.
 
 ### **v1.4.1**
 - **Instant Hot-Reload:** Settings saved via **ConfigLib** GUI (or edited in `BetterFirepitFix.json`) are now detected and applied **on the fly** within 2 seconds without restarting the world or server.

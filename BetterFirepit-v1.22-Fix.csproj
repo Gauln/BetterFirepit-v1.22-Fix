@@ -33,6 +33,11 @@
       <HintPath>$(VintageStoryDir)\Lib\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- Protobuf (ships with the game) -->
+    <Reference Include="protobuf-net">
+      <HintPath>$(VintageStoryDir)\Lib\protobuf-net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <!--
@@ -44,9 +49,9 @@
     <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFolder="$(ModOutputDir)" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\modinfo.json" DestinationFolder="$(ModOutputDir)" />
     <ZipDirectory SourceDirectory="$(ModOutputDir)"
-                  DestinationFile="$(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.1.zip"
+                  DestinationFile="$(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.2.zip"
                   Overwrite="true" />
-    <Message Text="Mod packaged: $(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.1.zip" Importance="high" />
+    <Message Text="Mod packaged: $(MSBuildProjectDirectory)\bin\$(AssemblyName)-v1.4.2.zip" Importance="high" />
   </Target>
 
 </Project>
