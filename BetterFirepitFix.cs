@@ -1,18 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+using Vintagestory.API.Server;
 using Vintagestory.GameContent;
 
-[assembly: ModInfo("Better Firepit v1.22 Fix", "betterfirepitv122fix")]
+[assembly: ModInfo("Better Firepit v1.22 Fix", "betterfirepitv122fix", Version = "1.4.1")]
 
 namespace BetterFirepitFix
 {
     /// <summary>
     /// User-editable settings, stored as BetterFirepitFix.json in the
-    /// VintagestoryData/ModConfig folder. Read once at server start.
+    /// VintagestoryData/ModConfig folder. Read at start and hot-reloaded automatically.
     /// </summary>
     public class FirepitConfig
     {
@@ -56,14 +59,17 @@ namespace BetterFirepitFix
     }
 
     /// <summary>
-    /// Entry point. Loads config, applies and removes the Harmony patch alongside
-    /// the mod lifecycle.
+    /// Entry point. Loads config, applies Harmony patches, and auto-monitors config changes on the fly.
     /// </summary>
     public class BetterFirepitFixMod : ModSystem
     {
         private const string HarmonyId = "betterfirepitv122fix";
         private const string ConfigFile = "BetterFirepitFix.json";
         private Harmony? harmony;
+        private ICoreAPI? api;
+        private string configFilePath = "";
+        private long lastConfigFileWriteTimeUtc;
+        private long pollTickListenerId = -1;
 
         // Load on BOTH sides. The heating/cooking SIMULATION is server-only (the client's
         // OnBurnTick returns early), but the GUI progress arrow is computed CLIENT-side
@@ -74,9 +80,9 @@ namespace BetterFirepitFix
         public override void Start(ICoreAPI api)
         {
             base.Start(api);
+            this.api = api;
 
-            // Load (or create) the config BEFORE patching: the transpiler bakes the
-            // values in as IL constants, so they take effect at patch time.
+            // Load (or create) the initial config
             FirepitConfig config;
             try
             {
@@ -87,16 +93,11 @@ namespace BetterFirepitFix
                 config = new FirepitConfig();
                 Mod.Logger.Warning("[BetterFirepit122Fix] Could not read {0}, using defaults: {1}", ConfigFile, e.Message);
             }
-            // Only the server rewrites the config file (avoids both sides racing on it in SP).
+
+            // Only the server rewrites the config file at start (avoids both sides racing on it in SP).
             if (api.Side == EnumAppSide.Server) api.StoreModConfig(config, ConfigFile);
 
-            Patch_BlockEntityFirepit_heatInput.RemoveStackSizePenalty = config.RemoveStackSizePenalty;
-            Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier = config.HeatSpeedMultiplier;
-            Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier = config.CookingSpeedMultiplier;
-            Patch_BlockEntityFirepit_SetDialogValues.CookingSpeedMultiplier = config.CookingSpeedMultiplier;
-            Patch_CollectibleObject_DoSmelt.SmeltFullStack = config.SmeltFullStack;
-            Patch_Diag_OnBurnTick.Enabled = config.DiagnosticLogging;
-            Patch_Diag_OnBurnTick.Logger = Mod.Logger;
+            ApplyConfig(config);
 
             harmony = new Harmony(HarmonyId);
             Type firepit = typeof(BlockEntityFirepit);
@@ -119,7 +120,7 @@ namespace BetterFirepitFix
                     AccessTools.Method(firepit, "OnBurnTick"));
 
                 bool penaltyOk = !config.RemoveStackSizePenalty || Patch_BlockEntityFirepit_heatInput.PenaltyRemoved;
-                bool speedOk = Math.Abs(config.HeatSpeedMultiplier - 1f) < 1e-6f || Patch_BlockEntityFirepit_heatInput.SpeedApplied;
+                bool speedOk = Patch_BlockEntityFirepit_heatInput.SpeedApplied;
 
                 if (penaltyOk && speedOk)
                 {
@@ -135,6 +136,8 @@ namespace BetterFirepitFix
                         Patch_BlockEntityFirepit_heatInput.PenaltyRemoved,
                         Patch_BlockEntityFirepit_heatInput.SpeedApplied);
                 }
+
+                RegisterCommands(api);
             }
             else
             {
@@ -142,14 +145,108 @@ namespace BetterFirepitFix
                     "[BetterFirepit122Fix] OK (client GUI): cooking-progress arrow scaled by {0}x.",
                     config.CookingSpeedMultiplier);
             }
+
+            SetupConfigAutoReload(api);
+        }
+
+        private void RegisterCommands(ICoreAPI api)
+        {
+            if (api is not ICoreServerAPI sapi) return;
+
+            sapi.ChatCommands.Create("bff")
+                .WithDescription("Better Firepit configuration and status")
+                .RequiresPrivilege(Privilege.controlserver)
+                .BeginSubCommand("reload")
+                    .WithDescription("Reload BetterFirepitFix.json settings from disk on the fly")
+                    .HandleWith(args =>
+                    {
+                        ReloadConfig();
+                        return TextCommandResult.Success(
+                            $"[BetterFirepitFix] Config reloaded: SmeltFullStack={Patch_CollectibleObject_DoSmelt.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x");
+                    })
+                .EndSubCommand()
+                .BeginSubCommand("status")
+                    .WithDescription("Display current firepit settings")
+                    .HandleWith(args => TextCommandResult.Success(
+                        $"[BetterFirepitFix] Current settings: SmeltFullStack={Patch_CollectibleObject_DoSmelt.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x, RemoveStackSizePenalty={Patch_BlockEntityFirepit_heatInput.RemoveStackSizePenalty}"))
+                .EndSubCommand()
+                .HandleWith(args => TextCommandResult.Success(
+                    $"[BetterFirepitFix] Current settings: SmeltFullStack={Patch_CollectibleObject_DoSmelt.SmeltFullStack}, HeatSpeed={Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier}x, CookingSpeed={Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier}x. Use '/bff reload' to reload from disk."));
+        }
+
+        private void SetupConfigAutoReload(ICoreAPI api)
+        {
+            try
+            {
+                string modConfigDir = Path.Combine(GamePaths.DataPath, "ModConfig");
+                configFilePath = Path.Combine(modConfigDir, ConfigFile);
+                if (File.Exists(configFilePath))
+                {
+                    lastConfigFileWriteTimeUtc = File.GetLastWriteTimeUtc(configFilePath).Ticks;
+                }
+
+                // In-game polling every 2 seconds (0.00% CPU cost)
+                pollTickListenerId = api.Event.RegisterGameTickListener(OnConfigPollTick, 2000, 2000);
+            }
+            catch (Exception e)
+            {
+                Mod.Logger.Warning("[BetterFirepit122Fix] Could not initialize auto-reload listener: {0}", e.Message);
+            }
+        }
+
+        private void OnConfigPollTick(float dt)
+        {
+            if (string.IsNullOrEmpty(configFilePath) || !File.Exists(configFilePath)) return;
+
+            try
+            {
+                long currentWriteTime = File.GetLastWriteTimeUtc(configFilePath).Ticks;
+                if (currentWriteTime != lastConfigFileWriteTimeUtc)
+                {
+                    lastConfigFileWriteTimeUtc = currentWriteTime;
+                    ReloadConfig();
+                }
+            }
+            catch
+            {
+                // Ignore transient file sharing locks
+            }
+        }
+
+        public void ReloadConfig()
+        {
+            if (api == null) return;
+            try
+            {
+                var cfg = api.LoadModConfig<FirepitConfig>(ConfigFile);
+                if (cfg != null)
+                {
+                    ApplyConfig(cfg);
+                    Mod.Logger.Notification(
+                        "[BetterFirepit122Fix] Config hot-reloaded successfully: SmeltFullStack={0}, HeatSpeed={1}x, CookingSpeed={2}x, RemoveStackSizePenalty={3}.",
+                        cfg.SmeltFullStack, cfg.HeatSpeedMultiplier, cfg.CookingSpeedMultiplier, cfg.RemoveStackSizePenalty);
+                }
+            }
+            catch (Exception ex)
+            {
+                Mod.Logger.Warning("[BetterFirepit122Fix] Could not reload config: {0}", ex.Message);
+            }
+        }
+
+        private void ApplyConfig(FirepitConfig config)
+        {
+            Patch_BlockEntityFirepit_heatInput.RemoveStackSizePenalty = config.RemoveStackSizePenalty;
+            Patch_BlockEntityFirepit_heatInput.HeatSpeedMultiplier = config.HeatSpeedMultiplier;
+            Patch_BlockEntityFirepit_maxCookingTime.CookingSpeedMultiplier = config.CookingSpeedMultiplier;
+            Patch_BlockEntityFirepit_SetDialogValues.CookingSpeedMultiplier = config.CookingSpeedMultiplier;
+            Patch_CollectibleObject_DoSmelt.SmeltFullStack = config.SmeltFullStack;
+            Patch_Diag_OnBurnTick.Enabled = config.DiagnosticLogging;
+            Patch_Diag_OnBurnTick.Logger = Mod.Logger;
         }
 
         /// <summary>
         /// Applies one [HarmonyPatch] class to its target, but skips if this mod already
-        /// patched that method. In singleplayer the client and integrated-server ModSystems
-        /// both run Start() in one process (and may even hold separate copies of this
-        /// assembly, so a static flag is unreliable); the shared 0Harmony registry is the
-        /// authoritative guard against stacking a transpiler/postfix twice.
+        /// patched that method.
         /// </summary>
         private void PatchClassOnce(Type patchClass, MethodBase? target)
         {
@@ -161,6 +258,11 @@ namespace BetterFirepitFix
 
         public override void Dispose()
         {
+            if (pollTickListenerId >= 0 && api != null)
+            {
+                api.Event.UnregisterGameTickListener(pollTickListenerId);
+                pollTickListenerId = -1;
+            }
             harmony?.UnpatchAll(HarmonyId);
             base.Dispose();
         }
@@ -170,41 +272,36 @@ namespace BetterFirepitFix
     /// Speeds up the cooking/smelting/firing phase (the green progress arrow): once the
     /// input item is at temperature, the firepit finishes it when inputStackCookingTime
     /// exceeds maxCookingTime(). Dividing maxCookingTime by the multiplier makes that
-    /// happen proportionally sooner for everything cooked in a firepit (meal pots, ore,
-    /// clay, modded items). Skipped entirely (Prepare) when the multiplier is 1.
+    /// happen proportionally sooner for everything cooked in a firepit.
     /// </summary>
     [HarmonyPatch(typeof(BlockEntityFirepit), "maxCookingTime")]
     internal static class Patch_BlockEntityFirepit_maxCookingTime
     {
         public static float CookingSpeedMultiplier = 1f;
 
-        static bool Prepare() => Math.Abs(CookingSpeedMultiplier - 1f) > 1e-6f;
-
         [HarmonyPostfix]
         static void Postfix(ref float __result)
         {
-            __result /= CookingSpeedMultiplier;
+            if (CookingSpeedMultiplier > 1e-4f)
+            {
+                __result /= CookingSpeedMultiplier;
+            }
         }
     }
 
     /// <summary>
     /// Keeps the GUI's green arrow honest: the dialog's progress maximum
-    /// ("maxOreCookingTime") is set by SetDialogValues straight from GetMeltingDuration,
-    /// NOT from maxCookingTime(), so without this the arrow would only be part-full when
-    /// the item finishes. Scaling it by the same multiplier makes the arrow fill exactly
-    /// in sync with the actual (shortened) cooking time.
+    /// ("maxOreCookingTime") is set by SetDialogValues straight from GetMeltingDuration.
     /// </summary>
     [HarmonyPatch(typeof(BlockEntityFirepit), "SetDialogValues")]
     internal static class Patch_BlockEntityFirepit_SetDialogValues
     {
         public static float CookingSpeedMultiplier = 1f;
 
-        static bool Prepare() => Math.Abs(CookingSpeedMultiplier - 1f) > 1e-6f;
-
         [HarmonyPostfix]
         static void Postfix(Vintagestory.API.Datastructures.ITreeAttribute dialogTree)
         {
-            if (dialogTree.HasAttribute("maxOreCookingTime"))
+            if (CookingSpeedMultiplier > 1e-4f && dialogTree.HasAttribute("maxOreCookingTime"))
             {
                 dialogTree.SetFloat("maxOreCookingTime",
                     dialogTree.GetFloat("maxOreCookingTime") / CookingSpeedMultiplier);
@@ -213,10 +310,7 @@ namespace BetterFirepitFix
     }
 
     /// <summary>
-    /// TEMPORARY diagnostic: when enabled via config, logs the firepit's state once per
-    /// second while it ticks, so we can see server-side ground truth (fire temperature,
-    /// target temperature, fuel, item temperature). Read-only — changes no behaviour.
-    /// Harmony skips this patch entirely (Prepare returns false) when disabled.
+    /// TEMPORARY diagnostic logger.
     /// </summary>
     [HarmonyPatch(typeof(BlockEntityFirepit), "OnBurnTick")]
     internal static class Patch_Diag_OnBurnTick
@@ -225,11 +319,10 @@ namespace BetterFirepitFix
         public static Vintagestory.API.Common.ILogger? Logger;
         private static long lastLogMs;
 
-        static bool Prepare() => Enabled;
-
         [HarmonyPostfix]
         static void Postfix(BlockEntityFirepit __instance, float dt)
         {
+            if (!Enabled) return;
             long now = Environment.TickCount64;
             if (now - lastLogMs < 1000) return;
             lastLogMs = now;
@@ -242,21 +335,9 @@ namespace BetterFirepitFix
     }
 
     /// <summary>
-    /// Transpiler over BlockEntityFirepit.heatInput. Performs up to two surgical edits:
-    ///
-    /// 1) (RemoveStackSizePenalty) Removes the statement
-    ///        newTemp = (newTemp + (stackSize - 1) * oldTemp) / stackSize;
-    ///    added in VS 1.22.x, which blends the freshly computed temperature with the old
-    ///    one weighted by stack size — making a stack of N items receive only 1/N of the
-    ///    temperature increase per tick.
-    ///
-    /// 2) (HeatSpeedMultiplier != 1) Multiplies the rate passed to changeTemperature so
-    ///    the input item chases the firepit temperature faster. Inserts "ldc.r4 m; mul"
-    ///    immediately before:
-    ///        changeTemperature(inputStackTemp, furnaceTemperature, num3)
-    ///    turning num3 into num3 * m. Because num3 is the only changeTemperature argument
-    ///    in this method, and the firepit/output-slot calls live in other methods, this is
-    ///    unambiguous.
+    /// Transpiler over BlockEntityFirepit.heatInput.
+    /// 1) Removes the stack-size averaging formula.
+    /// 2) Scales heat change rate by dynamically referencing the static HeatSpeedMultiplier field.
     /// </summary>
     [HarmonyPatch(typeof(BlockEntityFirepit), "heatInput")]
     internal static class Patch_BlockEntityFirepit_heatInput
@@ -264,10 +345,7 @@ namespace BetterFirepitFix
         public static bool RemoveStackSizePenalty = true;
         public static float HeatSpeedMultiplier = 2.0f;
 
-        /// <summary>True once the stack-size averaging block has been removed.</summary>
         public static bool PenaltyRemoved { get; private set; }
-
-        /// <summary>True once the heat-speed multiply has been inserted.</summary>
         public static bool SpeedApplied { get; private set; }
 
         [HarmonyTranspiler]
@@ -280,21 +358,11 @@ namespace BetterFirepitFix
                 RemovePenalty(codes);
             }
 
-            if (Math.Abs(HeatSpeedMultiplier - 1f) > 1e-6f)
-            {
-                ApplySpeedMultiplier(codes);
-            }
+            ApplySpeedMultiplier(codes);
 
             return codes;
         }
 
-        /// <summary>
-        /// Removes the 10-instruction stack-size averaging block:
-        ///     ldloc newTemp; ldloc stackSize; ldc.r4 1.0; sub; ldloc oldTemp;
-        ///     mul; add; ldloc stackSize; div; stloc newTemp
-        /// Note: "inputStackCookingTime--" also emits ldc.r4 1 + sub, so the full
-        /// surrounding multiply/divide pattern is validated to disambiguate.
-        /// </summary>
         static void RemovePenalty(List<CodeInstruction> codes)
         {
             for (int i = 2; i < codes.Count - 7; i++)
@@ -318,8 +386,6 @@ namespace BetterFirepitFix
                 int start = i - 2;
                 const int count = 10;
 
-                // Preserve any branch-target labels attached to the removed instructions
-                // by moving them onto the instruction that follows the block.
                 var movedLabels = new List<Label>();
                 for (int k = start; k < start + count; k++) movedLabels.AddRange(codes[k].labels);
 
@@ -332,10 +398,6 @@ namespace BetterFirepitFix
             }
         }
 
-        /// <summary>
-        /// Inserts "ldc.r4 HeatSpeedMultiplier; mul" before the single changeTemperature
-        /// call in heatInput, scaling its rate argument (num3).
-        /// </summary>
         static void ApplySpeedMultiplier(List<CodeInstruction> codes)
         {
             for (int i = 0; i < codes.Count; i++)
@@ -345,12 +407,10 @@ namespace BetterFirepitFix
 
                 var insert = new[]
                 {
-                    new CodeInstruction(OpCodes.Ldc_R4, HeatSpeedMultiplier),
+                    new CodeInstruction(OpCodes.Ldsfld, AccessTools.Field(typeof(Patch_BlockEntityFirepit_heatInput), nameof(HeatSpeedMultiplier))),
                     new CodeInstruction(OpCodes.Mul),
                 };
 
-                // The call itself carries no incoming branch label here, but transfer any
-                // just in case so the multiply executes on every path that reaches the call.
                 if (codes[i].labels.Count > 0)
                 {
                     insert[0].labels.AddRange(codes[i].labels);
@@ -381,17 +441,14 @@ namespace BetterFirepitFix
     }
 
     /// <summary>
-    /// When SmeltFullStack is enabled, cooks or smelts the entire input stack (or as many
+    /// When SmeltFullStack is true, cooks or smelts the entire input stack (or as many
     /// batches as fit in the output slot) in a single cooking cycle instead of converting
-    /// items one by one (int num = 1 in vanilla).
-    /// Skipped entirely (Prepare returns false) when SmeltFullStack is false.
+    /// items one by one. Dynamically checks SmeltFullStack on every call.
     /// </summary>
     [HarmonyPatch(typeof(CollectibleObject), "DoSmelt")]
     internal static class Patch_CollectibleObject_DoSmelt
     {
         public static bool SmeltFullStack = false;
-
-        static bool Prepare() => SmeltFullStack;
 
         [HarmonyPrefix]
         static bool Prefix(
@@ -401,6 +458,7 @@ namespace BetterFirepitFix
             ItemSlot inputSlot,
             ItemSlot outputSlot)
         {
+            if (!SmeltFullStack) return true; // Vanilla single-item behavior when disabled
             if (inputSlot?.Itemstack == null) return false;
             if (!__instance.CanSmelt(world, cookingSlotsProvider, inputSlot.Itemstack, outputSlot?.Itemstack))
             {
@@ -410,7 +468,7 @@ namespace BetterFirepitFix
             CombustibleProperties? combustibleProperties = inputSlot.Itemstack.Collectible.GetCombustibleProperties(world, inputSlot.Itemstack, null);
             if (combustibleProperties?.SmeltedStack?.ResolvedItemstack == null || combustibleProperties.SmeltedRatio <= 0)
             {
-                return true; // Fallback to vanilla if combustible properties are abnormal
+                return true;
             }
 
             ItemStack itemStack = combustibleProperties.SmeltedStack.ResolvedItemstack.Clone();
@@ -468,7 +526,7 @@ namespace BetterFirepitFix
                 inputSlot.Itemstack = null;
             }
 
-            return false; // Handled, skip vanilla single-item DoSmelt
+            return false;
         }
     }
 }

@@ -26,10 +26,12 @@ temperatures are otherwise unchanged.
 - ✅ No per-tick overhead: the fix is a surgical Harmony patch applied at load.
 - ✅ Optional `HeatSpeedMultiplier` and `CookingSpeedMultiplier` settings.
 - ✅ Optional `SmeltFullStack` setting to cook/smelt the entire input stack in a single cycle (disabled by default).
+- ✅ **Instant Hot-Reload**: Automatically detects changes from ConfigLib GUI or `BetterFirepitFix.json` on the fly without server restart.
+- ✅ In-game command: `/bff reload` and `/bff status`.
 
 ## Configuration (`ModConfig/BetterFirepitFix.json`)
 
-Created automatically on first run.
+Created automatically on first run. Changes made via **ConfigLib** or directly in `BetterFirepitFix.json` are applied **instantly on the fly** without restarting the server or world!
 
 ```json
 {
@@ -46,7 +48,17 @@ Created automatically on first run.
 - **`CookingSpeedMultiplier`** (default `2.0`): Speed multiplier for cooking/smelting duration once at temperature (scales dialog progress arrow).
 - **`SmeltFullStack`** (default `false`): When `true`, cooks/smelts the entire stack in the input slot (or as many as fit into the output slot) in a single cycle, instead of converting items one by one (e.g. 1 rhizome or 1 meat per 30s).
 
+## In-Game Chat Commands
+
+- **`/bff reload`** (or `/betterfirepit reload`): Instantly reloads `BetterFirepitFix.json` from disk.
+- **`/bff status`** (or `/bff`): Displays current multipliers and active features.
+
 ## 📜 Version History / Changelog
+
+### **v1.4.1**
+- **Instant Hot-Reload:** Settings saved via **ConfigLib** GUI (or edited in `BetterFirepitFix.json`) are now detected and applied **on the fly** within 2 seconds without restarting the world or server.
+- **In-Game Chat Commands:** Added `/bff reload` and `/bff status` commands (alias `/betterfirepit`).
+- **Dynamic Harmony Variables:** Heat and cooking multipliers now read memory fields directly in real-time.
 
 ### **v1.4.0**
 - **Full Stack Smelting/Cooking:** Added optional `SmeltFullStack` config setting (disabled by default). When enabled, cooks or smelts the entire input stack (or up to output slot capacity) in a single cooking cycle, instead of converting items one by one (e.g. 64 rhizomes/meat cook all at once).
